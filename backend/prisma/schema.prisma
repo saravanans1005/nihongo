@@ -1,0 +1,300 @@
+// This is your Prisma schema file
+// Learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  STUDENT
+  TEACHER
+  ADMIN
+}
+
+enum AttendanceStatus {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+enum EnrollmentStatus {
+  ACTIVE
+  COMPLETED
+  CANCELLED
+}
+
+enum CourseLevel {
+  N5
+  N4
+  N3
+}
+
+enum EnquiryStatus {
+  PENDING
+  REPLIED
+  CLOSED
+}
+
+enum MaterialType {
+  PDF
+  NOTES
+  ASSIGNMENT
+  WORKSHEET
+}
+
+enum TestType {
+  QUIZ
+  MOCK_TEST
+  PRACTICE_TEST
+}
+
+model User {
+  id              String    @id @default(uuid())
+  name            String
+  email           String    @unique
+  password        String
+  role            Role      @default(STUDENT)
+  avatar          String?
+  phone           String?
+  emailVerified   Boolean   @default(false)
+  verifyToken     String?
+  resetToken      String?
+  resetTokenExpiry DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  // Relations
+  enrollments     Enrollment[]
+  results         Result[]
+  attendance      Attendance[]
+  payments        Payment[]
+  notifications   Notification[]
+  refreshTokens   RefreshToken[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String   @id @default(uuid())
+  token     String   @unique
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  expiresAt DateTime
+  createdAt DateTime @default(now())
+
+  @@map("refresh_tokens")
+}
+
+model Course {
+  id          String      @id @default(uuid())
+  title       String
+  description String
+  price       Float
+  duration    String
+  thumbnail   String?
+  level       CourseLevel
+  features    String[]
+  isPublished Boolean     @default(false)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  // Relations
+  enrollments   Enrollment[]
+  videos        Video[]
+  materials     Material[]
+  tests         Test[]
+  attendance    Attendance[]
+  announcements Announcement[]
+
+  @@map("courses")
+}
+
+model Enrollment {
+  id        String           @id @default(uuid())
+  userId    String
+  courseId  String
+  status    EnrollmentStatus @default(ACTIVE)
+  progress  Float            @default(0)
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId])
+  @@map("enrollments")
+}
+
+model Video {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  description String?
+  url         String
+  duration    Int      @default(0) // in seconds
+  order       Int
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("videos")
+}
+
+model Material {
+  id       String       @id @default(uuid())
+  courseId String
+  title    String
+  fileUrl  String
+  type     MaterialType
+  size     Int?         // in bytes
+  createdAt DateTime   @default(now())
+
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@map("materials")
+}
+
+model Test {
+  id          String   @id @default(uuid())
+  courseId    String
+  title       String
+  description String?
+  type        TestType @default(QUIZ)
+  timeLimit   Int      // in minutes
+  totalMarks  Int
+  isPublished Boolean  @default(false)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  course    Course     @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  questions Question[]
+  results   Result[]
+
+  @@map("tests")
+}
+
+model Question {
+  id            String   @id @default(uuid())
+  testId        String
+  question      String
+  options       String[]
+  correctAnswer Int      // index of correct option
+  marks         Int      @default(1)
+  order         Int
+  createdAt     DateTime @default(now())
+
+  test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@map("questions")
+}
+
+model Result {
+  id          String   @id @default(uuid())
+  userId      String
+  testId      String
+  score       Int
+  totalMarks  Int
+  percentage  Float
+  answers     Json     // [{questionId, selectedOption, isCorrect}]
+  timeTaken   Int?     // in seconds
+  createdAt   DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  test Test @relation(fields: [testId], references: [id], onDelete: Cascade)
+
+  @@map("results")
+}
+
+model Attendance {
+  id        String           @id @default(uuid())
+  userId    String
+  courseId  String
+  date      DateTime
+  status    AttendanceStatus @default(PRESENT)
+  notes     String?
+  createdAt DateTime         @default(now())
+
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  course Course @relation(fields: [courseId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, courseId, date])
+  @@map("attendance")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  userId        String
+  courseId      String?
+  amount        Float
+  currency      String        @default("INR")
+  status        PaymentStatus @default(PENDING)
+  gateway       String        // razorpay | stripe
+  transactionId String?
+  orderId       String?
+  receipt       String?
+  metadata      Json?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("payments")
+}
+
+model Announcement {
+  id        String   @id @default(uuid())
+  title     String
+  content   String
+  courseId  String?
+  isGlobal  Boolean  @default(false)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  course Course? @relation(fields: [courseId], references: [id], onDelete: SetNull)
+
+  @@map("announcements")
+}
+
+model Notification {
+  id        String   @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      String   @default("info") // info | success | warning | error
+  isRead    Boolean  @default(false)
+  link      String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("notifications")
+}
+
+model Enquiry {
+  id        String        @id @default(uuid())
+  name      String
+  email     String
+  phone     String?
+  message   String
+  status    EnquiryStatus @default(PENDING)
+  reply     String?
+  repliedAt DateTime?
+  createdAt DateTime      @default(now())
+  updatedAt DateTime      @updatedAt
+
+  @@map("enquiries")
+}
